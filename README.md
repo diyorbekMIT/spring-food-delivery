@@ -2,7 +2,7 @@
 
 ## Introduction
 
-The goal of this exercise is to add Spring Core to the Food Delivery application.
+The goal of this exercise is to add **Spring Framework** (Core) to the Food Delivery application.
 
 The following Spring features will be used:
 
@@ -14,14 +14,15 @@ The following Spring features will be used:
 
 Spring application will be started by a new class: `SpringApplicationStarter` - already created.
 
-- It is responsible to create the Spring Application context.
+- It is responsible for creating the Spring Application context.
 - It queries the main bean from the context (Application), that contains the application logic.
 - Passes execution to the application `run()` method.
 - Closes the context.
 
 `SpringApplicationStarter` relies on a Spring configuration class named `SpringConfig`, which is also available in the project.
 
-The application configuration is stored in a file named `application.properties`, which is also provided in the template project.
+The application configuration is stored in a file named **application.properties** (classpath resource),
+which is also provided in the template project.
 It contains only a single configuration value: **baseDirPath**
 
 ## Required changes
@@ -29,18 +30,18 @@ It contains only a single configuration value: **baseDirPath**
 ### Build
 
 Take your food delivery build solution and copy the source into the template repository
-`application`, `service` and `persistence` modules respectively.
+**application**, **service** and **persistence** modules respectively.
 
 Add the following spring dependencies to each module:
 
-- groupId: `org.springframework`
-- version: `5.3.23`
-- artifacts: `spring-core` and `spring-context`
+- groupId: **org.springframework**
+- version: **5.3.23**
+- artifacts: **spring-core** and **spring-context**
 
 ### Application
 
 `Application` should not create data store, service, or view. These objects will be created by Spring framework
-and injected into Application via constructor.
+and injected into Application via constructor injection.
 
 Create the following constructor: `public Application(FoodDeliveryService service, DataStore dataStore, View view)` 
 
