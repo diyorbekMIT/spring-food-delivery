@@ -63,7 +63,7 @@ public class FileDataStore implements DataStore {
 
     @Override
     public Order createOrder(Order order) {
-        order.setOrderId((long) orders.size());
+        order.setOrderId(getNextOrderId());
         orders.add(order);
 
         Customer owner = findCustomerById(order.getCustomerId());
