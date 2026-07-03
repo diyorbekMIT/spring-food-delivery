@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DefaultFoodDeliveryServiceTest {
-    private static final long NEXT_ORDER_ID = 0L;
+    private static final long NEXT_ORDER_ID = 1L;
 
     private FileDataStore fileDataStore;
 
