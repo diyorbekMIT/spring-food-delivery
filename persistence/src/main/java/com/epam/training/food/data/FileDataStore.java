@@ -98,8 +98,29 @@ public class FileDataStore implements DataStore {
         String pathStr = resolvePath(ORDERS_FILE);
         Path path = Paths.get(pathStr).normalize().toAbsolutePath();
 
-        if (!Files.exists(path)) {
-            return; // no orders yet
+        // diagnostic log to help CI/debug remote runs (prints resolved orders file path)
+        try {
+            long lineCount = Files.exists(path) ? Files.readAllLines(path).size() : 0;
+            System.out.println("[FileDataStore:persistence] orders file: " + path.toString() + ", exists=" + Files.exists(path) + ", lines=" + lineCount);
+        } catch (IOException ignored) {
+            // best-effort logging only
+        }
+
+        orders.clear();
+
+        try {
+            if (!Files.exists(path)) {
+                // ensure parent dir exists and create an empty orders file so tests
+                // and multiple runs operate on a deterministic, truncated file
+                Path parent = path.getParent();
+                if (parent != null && !Files.exists(parent)) {
+                    Files.createDirectories(parent);
+                }
+                Files.write(path, new byte[0]);
+                return; // no orders yet, created empty file
+            }
+        } catch (IOException e) {
+            throw new RuntimeException("IOException happened while preparing file: " + path.toString(), e);
         }
 
         List<String> lines;

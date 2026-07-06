@@ -12,11 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
-import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,16 +29,6 @@ class DefaultFoodDeliveryServiceTest {
 
     @BeforeEach
     public void setup() {
-        // Clear orders.csv before each test to ensure clean state
-        try {
-            Path ordersFile = Paths.get("./../test/orders.csv").toAbsolutePath().normalize();
-            if (Files.exists(ordersFile)) {
-                Files.write(ordersFile, new byte[0]);
-            }
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to clear orders.csv", e);
-        }
-
         try (ConfigurableApplicationContext applicationContext = new AnnotationConfigApplicationContext(SpringConfig.class)) {
             fileDataStore = applicationContext.getBean(FileDataStore.class);
             fileDataStore.init();
