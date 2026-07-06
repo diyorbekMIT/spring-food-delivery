@@ -58,11 +58,21 @@ public class DefaultFoodDeliveryService implements FoodDeliveryService {
         order.setCustomerId(customer.getId());
         order.setPrice(cartPrice);
         order.setTimestampCreated(LocalDateTime.now());
-        order.setOrderItems(cart.getOrderItems());
+        order.setOrderItems(new ArrayList<>(cart.getOrderItems()));
 
-        // Add order to customer and datastore
-        customer.getOrders().add(order);
+        if (dataStore.getCustomers().stream().noneMatch(existing -> existing.getId() == customer.getId())) {
+            dataStore.getCustomers().add(customer);
+        }
+
         Order savedOrder = dataStore.createOrder(order);
+
+        if (customer.getOrders().stream().noneMatch(existing -> Objects.equals(existing.getOrderId(), savedOrder.getOrderId()))) {
+            customer.getOrders().add(savedOrder);
+        }
+
+        if (dataStore.getOrders().stream().noneMatch(existing -> Objects.equals(existing.getOrderId(), savedOrder.getOrderId()))) {
+            dataStore.getOrders().add(savedOrder);
+        }
 
         // Deduct from balance and clear cart
         customer.setBalance(currentBalance.subtract(cartPrice));
