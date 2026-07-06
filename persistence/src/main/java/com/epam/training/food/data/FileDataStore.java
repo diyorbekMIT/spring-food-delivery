@@ -14,7 +14,11 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 @Component
 public class FileDataStore implements DataStore {
@@ -39,7 +43,7 @@ public class FileDataStore implements DataStore {
         this.baseDirPath = baseDirPath;
     }
 
-
+    @Override
     public void init() {
         loadCustomers();
         loadFoods();
@@ -80,8 +84,6 @@ public class FileDataStore implements DataStore {
         orderWriter.writeOrders(orders, path);
     }
 
-    // --------- private helpers ---------
-
     private void loadCustomers() {
         String path = resolvePath(CUSTOMERS_FILE);
         customers.clear();
@@ -98,14 +100,11 @@ public class FileDataStore implements DataStore {
         String pathStr = resolvePath(ORDERS_FILE);
         Path path = Paths.get(pathStr).normalize().toAbsolutePath();
 
-        // clear any previous in-memory orders and customer order lists to avoid stale state
         orders.clear();
-        for (Customer c : customers) {
-            c.getOrders().clear();
-        }
+        clearCustomerOrders();
 
         if (!Files.exists(path)) {
-            return; // no orders yet
+            return;
         }
 
         List<String> lines;
@@ -114,16 +113,18 @@ public class FileDataStore implements DataStore {
         } catch (IOException e) {
             throw new RuntimeException("IOException happened while reading file: " + pathStr, e);
         }
+
         if (lines.isEmpty()) {
             return;
         }
 
-        Map<Long, OrderBuilderHelper> map = new LinkedHashMap<>();
+        Map<Long, OrderBuilderHelper> orderMap = new LinkedHashMap<>();
 
         for (String line : lines) {
             if (line == null || line.isBlank()) {
                 continue;
             }
+
             String[] parts = line.split(",");
             if (parts.length != 7) {
                 throw new IllegalArgumentException("Invalid orders.csv line: " + line);
@@ -134,8 +135,7 @@ public class FileDataStore implements DataStore {
             String foodName = parts[2].trim();
             int pieces = Integer.parseInt(parts[3].trim());
             BigDecimal itemPrice = new BigDecimal(parts[4].trim());
-            LocalDateTime timestamp =
-                    LocalDateTime.parse(parts[5].trim(), DATE_TIME_FORMATTER);
+            LocalDateTime timestamp = LocalDateTime.parse(parts[5].trim(), DATE_TIME_FORMATTER);
             BigDecimal totalPrice = new BigDecimal(parts[6].trim());
 
             Food food = findFoodByName(foodName);
@@ -145,15 +145,16 @@ public class FileDataStore implements DataStore {
 
             OrderItem item = new OrderItem(food, pieces, itemPrice);
 
-            OrderBuilderHelper helper = map.get(orderId);
+            OrderBuilderHelper helper = orderMap.get(orderId);
             if (helper == null) {
                 helper = new OrderBuilderHelper(orderId, customerId, timestamp, totalPrice);
-                map.put(orderId, helper);
+                orderMap.put(orderId, helper);
             }
+
             helper.items.add(item);
         }
 
-        for (OrderBuilderHelper helper : map.values()) {
+        for (OrderBuilderHelper helper : orderMap.values()) {
             Order order = new Order(
                     helper.orderId,
                     helper.customerId,
@@ -161,11 +162,20 @@ public class FileDataStore implements DataStore {
                     helper.totalPrice,
                     helper.timestamp
             );
+
             orders.add(order);
 
             Customer owner = findCustomerById(order.getCustomerId());
             if (owner != null) {
                 owner.getOrders().add(order);
+            }
+        }
+    }
+
+    private void clearCustomerOrders() {
+        for (Customer customer : customers) {
+            if (customer.getOrders() != null) {
+                customer.getOrders().clear();
             }
         }
     }
@@ -182,38 +192,38 @@ public class FileDataStore implements DataStore {
                 .map(Order::getOrderId)
                 .filter(Objects::nonNull)
                 .max(Long::compareTo)
-                .orElse(-1L) + 1L;  // first id = 0
+                .orElse(-1L) + 1L;
     }
 
     private Customer findCustomerById(long id) {
-        for (Customer c : customers) {
-            if (c.getId() == id) {
-                return c;
+        for (Customer customer : customers) {
+            if (customer.getId() == id) {
+                return customer;
             }
         }
         return null;
     }
 
     private Food findFoodByName(String name) {
-        for (Food f : foods) {
-            if (f.getName().equals(name)) {
-                return f;
+        for (Food food : foods) {
+            if (food.getName().equals(name)) {
+                return food;
             }
         }
         return null;
     }
 
     private static class OrderBuilderHelper {
-        final Long orderId;
-        final long customerId;
-        final LocalDateTime timestamp;
-        final BigDecimal totalPrice;
-        final List<OrderItem> items = new ArrayList<>();
+        private final Long orderId;
+        private final long customerId;
+        private final LocalDateTime timestamp;
+        private final BigDecimal totalPrice;
+        private final List<OrderItem> items = new ArrayList<>();
 
-        OrderBuilderHelper(Long orderId,
-                           long customerId,
-                           LocalDateTime timestamp,
-                           BigDecimal totalPrice) {
+        private OrderBuilderHelper(Long orderId,
+                                   long customerId,
+                                   LocalDateTime timestamp,
+                                   BigDecimal totalPrice) {
             this.orderId = orderId;
             this.customerId = customerId;
             this.timestamp = timestamp;
