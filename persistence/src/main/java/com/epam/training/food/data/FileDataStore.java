@@ -98,6 +98,12 @@ public class FileDataStore implements DataStore {
         String pathStr = resolvePath(ORDERS_FILE);
         Path path = Paths.get(pathStr).normalize().toAbsolutePath();
 
+        // clear any previous in-memory orders and customer order lists to avoid stale state
+        orders.clear();
+        for (Customer c : customers) {
+            c.getOrders().clear();
+        }
+
         if (!Files.exists(path)) {
             return; // no orders yet
         }
@@ -147,7 +153,6 @@ public class FileDataStore implements DataStore {
             helper.items.add(item);
         }
 
-        orders.clear();
         for (OrderBuilderHelper helper : map.values()) {
             Order order = new Order(
                     helper.orderId,
