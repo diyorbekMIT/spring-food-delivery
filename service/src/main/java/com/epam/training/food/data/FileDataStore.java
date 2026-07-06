@@ -24,7 +24,6 @@ public class FileDataStore implements DataStore {
     private static final String ORDERS_FILE = "orders.csv";
     private static final DateTimeFormatter DATE_TIME_FORMATTER =
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
-    private static final int ORDER_CSV_COLUMN_COUNT = 7;
 
     private final String baseDirPath;
 
@@ -39,6 +38,7 @@ public class FileDataStore implements DataStore {
     public FileDataStore(@Value("${baseDirPath}") String baseDirPath) {
         this.baseDirPath = baseDirPath;
     }
+
 
     public void init() {
         loadCustomers();
@@ -65,7 +65,12 @@ public class FileDataStore implements DataStore {
     public Order createOrder(Order order) {
         order.setOrderId(getNextOrderId());
         orders.add(order);
-        attachOrderToOwner(order);
+
+        Customer owner = findCustomerById(order.getCustomerId());
+        if (owner != null && !owner.getOrders().contains(order)) {
+            owner.getOrders().add(order);
+        }
+
         return order;
     }
 
@@ -90,96 +95,61 @@ public class FileDataStore implements DataStore {
     }
 
     private void loadOrders() {
-        Path path = Paths.get(resolvePath(ORDERS_FILE)).normalize().toAbsolutePath();
-        logOrdersFileState(path);
+        String pathStr = resolvePath(ORDERS_FILE);
+        Path path = Paths.get(pathStr).normalize().toAbsolutePath();
 
         orders.clear();
-
+        
         if (!Files.exists(path)) {
-            ensureEmptyOrdersFileExists(path);
-            return;
+            return; // no orders yet
         }
 
-        List<String> lines = readOrdersFile(path);
+        List<String> lines;
+        try {
+            lines = Files.readAllLines(path);
+        } catch (IOException e) {
+            throw new RuntimeException("IOException happened while reading file: " + pathStr, e);
+        }
         if (lines.isEmpty()) {
             return;
         }
 
-        Map<Long, OrderBuilderHelper> ordersById = parseOrderLines(lines);
-        buildAndRegisterOrders(ordersById);
-    }
-
-    private void logOrdersFileState(Path path) {
-        try {
-            long lineCount = Files.exists(path) ? Files.readAllLines(path).size() : 0;
-            System.out.println("[FileDataStore] orders file: " + path
-                    + ", exists=" + Files.exists(path) + ", lines=" + lineCount);
-        } catch (IOException ignored) {
-            // best-effort logging only
-        }
-    }
-
-    private void ensureEmptyOrdersFileExists(Path path) {
-        try {
-            Path parent = path.getParent();
-            if (parent != null && !Files.exists(parent)) {
-                Files.createDirectories(parent);
-            }
-            Files.write(path, new byte[0]);
-        } catch (IOException e) {
-            throw new RuntimeException("IOException happened while preparing file: " + path, e);
-        }
-    }
-
-    private List<String> readOrdersFile(Path path) {
-        try {
-            return Files.readAllLines(path);
-        } catch (IOException e) {
-            throw new RuntimeException("IOException happened while reading file: " + path, e);
-        }
-    }
-
-    private Map<Long, OrderBuilderHelper> parseOrderLines(List<String> lines) {
         Map<Long, OrderBuilderHelper> map = new LinkedHashMap<>();
 
         for (String line : lines) {
             if (line == null || line.isBlank()) {
                 continue;
             }
-            parseOrderLine(line, map);
+            String[] parts = line.split(",");
+            if (parts.length != 7) {
+                throw new IllegalArgumentException("Invalid orders.csv line: " + line);
+            }
+
+            Long orderId = Long.parseLong(parts[0].trim());
+            long customerId = Long.parseLong(parts[1].trim());
+            String foodName = parts[2].trim();
+            int pieces = Integer.parseInt(parts[3].trim());
+            BigDecimal itemPrice = new BigDecimal(parts[4].trim());
+            LocalDateTime timestamp =
+                    LocalDateTime.parse(parts[5].trim(), DATE_TIME_FORMATTER);
+            BigDecimal totalPrice = new BigDecimal(parts[6].trim());
+
+            Food food = findFoodByName(foodName);
+            if (food == null) {
+                throw new IllegalStateException("Food not found: " + foodName);
+            }
+
+            OrderItem item = new OrderItem(food, pieces, itemPrice);
+
+            OrderBuilderHelper helper = map.get(orderId);
+            if (helper == null) {
+                helper = new OrderBuilderHelper(orderId, customerId, timestamp, totalPrice);
+                map.put(orderId, helper);
+            }
+            helper.items.add(item);
         }
 
-        return map;
-    }
-
-    private void parseOrderLine(String line, Map<Long, OrderBuilderHelper> map) {
-        String[] parts = line.split(",");
-        if (parts.length != ORDER_CSV_COLUMN_COUNT) {
-            throw new IllegalArgumentException("Invalid orders.csv line: " + line);
-        }
-
-        Long orderId = Long.parseLong(parts[0].trim());
-        long customerId = Long.parseLong(parts[1].trim());
-        String foodName = parts[2].trim();
-        int pieces = Integer.parseInt(parts[3].trim());
-        BigDecimal itemPrice = new BigDecimal(parts[4].trim());
-        LocalDateTime timestamp = LocalDateTime.parse(parts[5].trim(), DATE_TIME_FORMATTER);
-        BigDecimal totalPrice = new BigDecimal(parts[6].trim());
-
-        Food food = findFoodByName(foodName);
-        if (food == null) {
-            throw new IllegalStateException("Food not found: " + foodName);
-        }
-
-        OrderItem item = new OrderItem(food, pieces, itemPrice);
-
-        OrderBuilderHelper helper = map.computeIfAbsent(orderId,
-                id -> new OrderBuilderHelper(id, customerId, timestamp, totalPrice));
-        helper.items.add(item);
-    }
-
-    private void buildAndRegisterOrders(Map<Long, OrderBuilderHelper> ordersById) {
-        for (OrderBuilderHelper helper : ordersById.values()) {
+        for (OrderBuilderHelper helper : map.values()) {
             Order order = new Order(
                     helper.orderId,
                     helper.customerId,
@@ -188,14 +158,11 @@ public class FileDataStore implements DataStore {
                     helper.timestamp
             );
             orders.add(order);
-            attachOrderToOwner(order);
-        }
-    }
 
-    private void attachOrderToOwner(Order order) {
-        Customer owner = findCustomerById(order.getCustomerId());
-        if (owner != null && !owner.getOrders().contains(order)) {
-            owner.getOrders().add(order);
+            Customer owner = findCustomerById(order.getCustomerId());
+            if (owner != null) {
+                owner.getOrders().add(order);
+            }
         }
     }
 
